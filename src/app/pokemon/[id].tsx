@@ -1,0 +1,300 @@
+import { useEffect, useMemo, useState } from "react";
+import { Image } from "expo-image";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+
+import { AppPage } from "@/components/app-page";
+import { EmptyState } from "@/components/empty-state";
+import { StatBar } from "@/components/stat-bar";
+import { TypeChip } from "@/components/type-chip";
+import { useFavorites } from "@/contexts/favorites-context";
+import { useTheme } from "@/contexts/theme-context";
+import { fetchPokemonById, fetchPokemonEvolutionChain } from "@/services/pokedex";
+import { PokemonDetail, PokemonEvolutionNode } from "@/types/pokemon";
+
+function flattenEvolutionChain(node: PokemonEvolutionNode | null): PokemonEvolutionNode[] {
+  if (!node) {
+    return [];
+  }
+
+  const branch = [node];
+  node.evolvesTo.forEach((child) => {
+    branch.push(...flattenEvolutionChain(child));
+  });
+  return branch;
+}
+
+export default function PokemonDetailScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const id = Number(Array.isArray(params.id) ? params.id[0] : params.id);
+  const { palette } = useTheme();
+  const { toggleFavorite, isFavorite } = useFavorites();
+  const router = useRouter();
+
+  const [pokemon, setPokemon] = useState<PokemonDetail | null>(null);
+  const [evolutionChain, setEvolutionChain] = useState<PokemonEvolutionNode | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadPokemon() {
+      if (!Number.isFinite(id)) {
+        setError("Identifiant de Pokémon invalide");
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const pokemonResult = await fetchPokemonById(id);
+        let evolutionResult: PokemonEvolutionNode | null = null;
+
+        try {
+          evolutionResult = await fetchPokemonEvolutionChain(id);
+        } catch {
+          evolutionResult = null;
+        }
+
+        if (!mounted) {
+          return;
+        }
+
+        setPokemon(pokemonResult);
+        setEvolutionChain(evolutionResult);
+        setError(null);
+      } catch (loadError) {
+        if (!mounted) {
+          return;
+        }
+
+        setError(loadError instanceof Error ? loadError.message : "Impossible de charger le détail du Pokémon");
+      } finally {
+        if (mounted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    setLoading(true);
+    void loadPokemon();
+
+    return () => {
+      mounted = false;
+    };
+  }, [id]);
+
+  const evolutionLine = useMemo(() => flattenEvolutionChain(evolutionChain), [evolutionChain]);
+
+  return (
+    <AppPage>
+      <Stack.Screen options={{ title: pokemon ? pokemon.name : "Pokémon" }} />
+
+      {loading ? <EmptyState title="Chargement du détail" description="Récupération des données et de la chaîne d’évolution..." /> : null}
+
+      {error ? <EmptyState title="Impossible d’ouvrir ce Pokémon" description={error} /> : null}
+
+      {pokemon ? (
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <View style={[styles.hero, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <View style={styles.heroTopRow}>
+              <Pressable onPress={() => router.back()} style={[styles.backButton, { borderColor: palette.border, backgroundColor: palette.surfaceAlt }]}>
+                <Text style={[styles.backButtonText, { color: palette.text }]}>Retour</Text>
+              </Pressable>
+
+              <Pressable onPress={() => toggleFavorite(pokemon.id)} style={[styles.favoriteButton, { backgroundColor: isFavorite(pokemon.id) ? palette.accent : palette.surfaceAlt }]}> 
+                <Text style={[styles.favoriteButtonText, { color: isFavorite(pokemon.id) ? "#FFF" : palette.text }]}>{isFavorite(pokemon.id) ? "♥ Favori" : "Ajouter"}</Text>
+              </Pressable>
+            </View>
+
+            <Text style={[styles.identifier, { color: palette.muted }]}>#{String(pokemon.id).padStart(3, "0")}</Text>
+            <Text style={[styles.name, { color: palette.text }]}>{pokemon.name}</Text>
+
+            <View style={styles.typeRow}>
+              {pokemon.types.map((type) => (
+                <TypeChip key={type} label={type} selected tone={type} />
+              ))}
+            </View>
+
+            {pokemon.sprites.frontDefault ? (
+              <Image source={{ uri: pokemon.sprites.frontDefault }} style={styles.sprite} contentFit="contain" cachePolicy="memory-disk" />
+            ) : null}
+
+            <View style={styles.metricsRow}>
+              <Metric label="Taille" value={`${pokemon.height / 10} m`} />
+              <Metric label="Poids" value={`${pokemon.weight / 10} kg`} />
+              <Metric label="Expérience" value={pokemon.baseExperience?.toString() ?? "-"} />
+            </View>
+          </View>
+
+          <View style={[styles.sectionCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>Capacités</Text>
+            <View style={styles.chipWrap}>
+              {pokemon.abilities.map((ability) => (
+                <View key={ability} style={[styles.pill, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
+                  <Text style={[styles.pillText, { color: palette.text }]}>{ability}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+
+          <View style={[styles.sectionCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>Statistiques</Text>
+            <View style={styles.statsList}>
+              {pokemon.stats.map((stat) => (
+                <StatBar key={stat.name} label={stat.name} value={stat.value} />
+              ))}
+            </View>
+          </View>
+
+          <View style={[styles.sectionCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>Chaîne d’évolution</Text>
+            {evolutionLine.length > 0 ? (
+              <View style={styles.evolutionRow}>
+                {evolutionLine.map((node) => (
+                  <View key={node.name} style={[styles.evolutionCard, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
+                    <Text style={[styles.evolutionName, { color: palette.text }]}>{node.name}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <Text style={[styles.helperText, { color: palette.muted }]}>Aucune donnée d’évolution disponible pour ce Pokémon.</Text>
+            )}
+          </View>
+        </ScrollView>
+      ) : null}
+    </AppPage>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  const { palette } = useTheme();
+
+  return (
+    <View style={[styles.metricCard, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
+      <Text style={[styles.metricLabel, { color: palette.muted }]}>{label}</Text>
+      <Text style={[styles.metricValue, { color: palette.text }]}>{value}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: {
+    padding: 18,
+    gap: 14,
+  },
+  hero: {
+    borderWidth: 1,
+    borderRadius: 28,
+    padding: 16,
+    gap: 12,
+  },
+  heroTopRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  backButton: {
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  backButtonText: {
+    fontWeight: "800",
+  },
+  favoriteButton: {
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  favoriteButtonText: {
+    fontWeight: "900",
+  },
+  identifier: {
+    fontSize: 13,
+    fontWeight: "800",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+  },
+  name: {
+    fontSize: 32,
+    fontWeight: "900",
+    textTransform: "capitalize",
+  },
+  typeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  sprite: {
+    width: "100%",
+    height: 220,
+  },
+  metricsRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  metricCard: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 12,
+    gap: 2,
+  },
+  metricLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  metricValue: {
+    fontSize: 16,
+    fontWeight: "900",
+  },
+  sectionCard: {
+    borderWidth: 1,
+    borderRadius: 24,
+    padding: 16,
+    gap: 12,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: "900",
+  },
+  chipWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  pill: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  pillText: {
+    fontWeight: "800",
+    textTransform: "capitalize",
+  },
+  statsList: {
+    gap: 10,
+  },
+  evolutionRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  evolutionCard: {
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  evolutionName: {
+    fontWeight: "900",
+    textTransform: "capitalize",
+  },
+  helperText: {
+    fontSize: 14,
+    lineHeight: 21,
+  },
+});
