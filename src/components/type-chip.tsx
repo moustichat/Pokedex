@@ -18,7 +18,20 @@ export function TypeChip({
   const textColor = selected ? "#FFF" : palette.text;
 
   return (
-    <Pressable onPress={onPress} style={[styles.chip, { backgroundColor, borderColor: selected ? backgroundColor : palette.border }]}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityState={onPress ? { selected } : undefined}
+      style={({ pressed }) => [
+        styles.chip,
+        {
+          backgroundColor,
+          borderColor: selected ? backgroundColor : palette.border,
+          opacity: pressed && onPress ? 0.88 : 1,
+          transform: [{ scale: pressed && onPress ? 0.98 : 1 }],
+        },
+      ]}
+    >
       <Text style={[styles.text, { color: textColor }]}>{label}</Text>
     </Pressable>
   );

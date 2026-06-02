@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 
 import { AppPage } from "@/components/app-page";
 import { EmptyState } from "@/components/empty-state";
@@ -88,7 +89,7 @@ export default function PokemonDetailScreen() {
 
   return (
     <AppPage>
-      <Stack.Screen options={{ title: pokemon ? pokemon.name : "Pokémon" }} />
+      <Stack.Screen options={{ title: pokemon ? pokemon.name : "Pokémon", animation: "slide_from_right" }} />
 
       {loading ? <EmptyState title="Chargement du détail" description="Récupération des données et de la chaîne d’évolution..." /> : null}
 
@@ -96,7 +97,7 @@ export default function PokemonDetailScreen() {
 
       {pokemon ? (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <View style={[styles.hero, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Animated.View entering={FadeInDown.duration(260)} style={[styles.hero, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <View style={styles.heroTopRow}>
               <Pressable onPress={() => router.back()} style={[styles.backButton, { borderColor: palette.border, backgroundColor: palette.surfaceAlt }]}>
                 <Text style={[styles.backButtonText, { color: palette.text }]}>Retour</Text>
@@ -125,9 +126,9 @@ export default function PokemonDetailScreen() {
               <Metric label="Poids" value={`${pokemon.weight / 10} kg`} />
               <Metric label="Expérience" value={pokemon.baseExperience?.toString() ?? "-"} />
             </View>
-          </View>
+          </Animated.View>
 
-          <View style={[styles.sectionCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Animated.View entering={FadeInUp.delay(60).duration(260)} style={[styles.sectionCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>Capacités</Text>
             <View style={styles.chipWrap}>
               {pokemon.abilities.map((ability) => (
@@ -136,18 +137,18 @@ export default function PokemonDetailScreen() {
                 </View>
               ))}
             </View>
-          </View>
+          </Animated.View>
 
-          <View style={[styles.sectionCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Animated.View entering={FadeInUp.delay(120).duration(260)} style={[styles.sectionCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>Statistiques</Text>
             <View style={styles.statsList}>
               {pokemon.stats.map((stat) => (
                 <StatBar key={stat.name} label={stat.name} value={stat.value} />
               ))}
             </View>
-          </View>
+          </Animated.View>
 
-          <View style={[styles.sectionCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Animated.View entering={FadeInUp.delay(180).duration(260)} style={[styles.sectionCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>Chaîne d’évolution</Text>
             {evolutionLine.length > 0 ? (
               <View style={styles.evolutionRow}>
@@ -160,7 +161,7 @@ export default function PokemonDetailScreen() {
             ) : (
               <Text style={[styles.helperText, { color: palette.muted }]}>Aucune donnée d’évolution disponible pour ce Pokémon.</Text>
             )}
-          </View>
+          </Animated.View>
         </ScrollView>
       ) : null}
     </AppPage>

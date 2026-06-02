@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FlatList,
   Pressable,
@@ -12,10 +12,11 @@ import {
 import { AppPage } from "@/components/app-page";
 import { EmptyState } from "@/components/empty-state";
 import { PokemonCard } from "@/components/pokemon-card";
+import { TypeFilterBar } from "@/components/type-filter-bar";
 import { useFavorites } from "@/contexts/favorites-context";
 import { useTheme } from "@/contexts/theme-context";
-import { fetchPokemonList } from "@/services/pokedex";
-import { PokemonSummary } from "@/types/pokemon";
+import { fetchPokemonList, fetchPokemonTypes } from "@/services/pokedex";
+import { PokemonSummary, PokemonTypeSummary } from "@/types/pokemon";
 
 const DEFAULT_LIMIT = 24;
 
@@ -26,6 +27,8 @@ export default function PokédexHomeScreen() {
   const [queryInput, setQueryInput] = useState("");
   const [query, setQuery] = useState("");
   const [pokemons, setPokemons] = useState<PokemonSummary[]>([]);
+  const [availableTypes, setAvailableTypes] = useState<PokemonTypeSummary[]>([]);
+  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
@@ -64,6 +67,7 @@ export default function PokédexHomeScreen() {
       } finally {
         if (mounted) {
           setLoading(false);
+          setRefreshing(false);
         }
       }
     }
@@ -76,6 +80,39 @@ export default function PokédexHomeScreen() {
     };
   }, [query, refreshNonce]);
 
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadTypes() {
+      try {
+        const typeResult = await fetchPokemonTypes();
+        if (!mounted) {
+          return;
+        }
+
+        setAvailableTypes(typeResult.filter((type) => type.name !== "unknown" && type.name !== "shadow"));
+      } catch {
+        if (mounted) {
+          setAvailableTypes([]);
+        }
+      }
+    }
+
+    void loadTypes();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const displayedPokemons = useMemo(() => {
+    if (selectedTypes.length === 0) {
+      return pokemons;
+    }
+
+    return pokemons.filter((pokemon) => pokemon.types.some((type) => selectedTypes.includes(type)));
+  }, [pokemons, selectedTypes]);
+
   const toggleTheme = () => {
     if (mode === "system") {
       setMode(resolvedScheme === "dark" ? "light" : "dark");
@@ -85,21 +122,37 @@ export default function PokédexHomeScreen() {
     setMode(mode === "dark" ? "light" : "dark");
   };
 
+  const handleRefresh = () => {
+    setRefreshing(true);
+    setRefreshNonce((current) => current + 1);
+  };
+
+  const handleToggleType = (type: string) => {
+    setSelectedTypes((current) =>
+      current.includes(type) ? current.filter((item) => item !== type) : [...current, type]
+    );
+  };
+
+  const handleClearTypes = () => {
+    setSelectedTypes([]);
+  };
+
+  const emptyDescription = selectedTypes.length > 0
+    ? "Essayez de retirer un type ou d'en sélectionner un autre."
+    : "Essayez un autre nom, un autre numéro ou un autre type.";
+
   return (
     <AppPage>
       <FlatList
-        data={pokemons}
+        data={displayedPokemons}
         keyExtractor={(item) => String(item.id)}
         numColumns={2}
-        columnWrapperStyle={pokemons.length > 1 ? styles.gridRow : undefined}
+        columnWrapperStyle={displayedPokemons.length > 1 ? styles.gridRow : undefined}
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              setRefreshNonce((current) => current + 1);
-            }}
+            onRefresh={handleRefresh}
             tintColor={palette.accent}
           />
         }
@@ -117,7 +170,7 @@ export default function PokédexHomeScreen() {
 
             <View style={[styles.summaryRow, { backgroundColor: palette.surface, borderColor: palette.border }]}>
               <View style={styles.summaryItem}>
-                <Text style={[styles.summaryValue, { color: palette.text }]}>{pokemons.length}</Text>
+                <Text style={[styles.summaryValue, { color: palette.text }]}>{displayedPokemons.length}</Text>
                 <Text style={[styles.summaryLabel, { color: palette.muted }]}>résultats</Text>
               </View>
               <View style={styles.summaryItem}>
@@ -144,12 +197,14 @@ export default function PokédexHomeScreen() {
               />
             </View>
 
+            <TypeFilterBar types={availableTypes} selectedTypes={selectedTypes} onToggleType={handleToggleType} onClear={handleClearTypes} />
+
             {error ? <EmptyState title="Erreur réseau" description={error} /> : null}
             {loading && pokemons.length === 0 ? <EmptyState title="Chargement du Pokédex" description="Connexion à l’API locale ou PokeAPI en cours..." /> : null}
           </View>
         }
-        renderItem={({ item }) => <PokemonCard pokemon={item} />}
-        ListEmptyComponent={!loading ? <EmptyState title="Aucun résultat" description="Essayez un autre nom, un autre numéro ou un autre type." /> : null}
+        renderItem={({ item, index }) => <PokemonCard pokemon={item} index={index} />}
+        ListEmptyComponent={!loading ? <EmptyState title="Aucun résultat" description={emptyDescription} /> : null}
         showsVerticalScrollIndicator={false}
         bounces
       />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
 
 import { AppPage } from "@/components/app-page";
@@ -10,7 +10,7 @@ import { fetchPokemonById } from "@/services/pokedex";
 import { PokemonSummary } from "@/types/pokemon";
 
 export default function FavoritesScreen() {
-  const { palette } = useTheme();
+  const { palette, resolvedScheme } = useTheme();
   const { favoriteIds, hydrated } = useFavorites();
   const [pokemons, setPokemons] = useState<PokemonSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,12 +61,45 @@ export default function FavoritesScreen() {
     };
   }, [favoriteIds, hydrated, refreshNonce]);
 
+  const favoriteCount = useMemo(() => pokemons.length, [pokemons]);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    setRefreshNonce((current) => current + 1);
+  };
+
   return (
     <AppPage>
-      <View style={styles.header}>
-        <Text style={[styles.kicker, { color: palette.accent }]}>Favoris locaux</Text>
-        <Text style={[styles.title, { color: palette.text }]}>Votre équipe préférée</Text>
-        <Text style={[styles.subtitle, { color: palette.muted }]}>Les Pokémon marqués comme favoris restent stockés sur l’appareil avec AsyncStorage.</Text>
+      <View style={styles.headerBlock}>
+        <View style={styles.topRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.kicker, { color: palette.accent }]}>Favoris locaux</Text>
+          </View>
+
+          <View style={[styles.themePill, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Text style={[styles.themePillText, { color: palette.text }]}>{resolvedScheme === "dark" ? "Dark" : "Light"}</Text>
+          </View>
+        </View>
+
+        <View style={[styles.summaryRow, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <View style={styles.summaryItem}>
+            <Text style={[styles.summaryValue, { color: palette.text }]}>{favoriteCount}</Text>
+            <Text style={[styles.summaryLabel, { color: palette.muted }]}>favoris</Text>
+          </View>
+          <View style={styles.summaryItem}>
+            <Text style={[styles.summaryValue, { color: palette.text }]}>{hydrated ? "Oui" : "Non"}</Text>
+            <Text style={[styles.summaryLabel, { color: palette.muted }]}>stockage prêt</Text>
+          </View>
+          <View style={styles.summaryItem}>
+            <Text style={[styles.summaryValue, { color: palette.text }]}>{favoriteIds.length}</Text>
+            <Text style={[styles.summaryLabel, { color: palette.muted }]}>ids sauvegardés</Text>
+          </View>
+        </View>
+
+        <View style={[styles.descriptionCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Text style={[styles.title, { color: palette.text }]}>Votre équipe préférée</Text>
+          <Text style={[styles.subtitle, { color: palette.muted }]}>Les Pokémon marqués comme favoris restent stockés sur l’appareil avec AsyncStorage.</Text>
+        </View>
       </View>
 
       {hydrated && pokemons.length === 0 ? (
@@ -76,16 +109,13 @@ export default function FavoritesScreen() {
       <FlatList
         data={pokemons}
         keyExtractor={(item) => String(item.id)}
-        renderItem={({ item }) => <PokemonCard pokemon={item} />}
+        renderItem={({ item, index }) => <PokemonCard pokemon={item} index={index} />}
         ListEmptyComponent={loading ? <EmptyState title="Chargement des favoris" description="Synchronisation du stockage local..." /> : null}
         contentContainerStyle={styles.list}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              setRefreshNonce((current) => current + 1);
-            }}
+            onRefresh={handleRefresh}
             tintColor={palette.accent}
           />
         }
@@ -96,17 +126,57 @@ export default function FavoritesScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
+  headerBlock: {
+    gap: 16,
     paddingHorizontal: 18,
-    paddingTop: 10,
+    paddingTop: 8,
     paddingBottom: 6,
-    gap: 8,
+  },
+  topRow: {
+    flexDirection: "row",
+    gap: 12,
+    alignItems: "flex-start",
   },
   kicker: {
     fontSize: 12,
     fontWeight: "900",
     letterSpacing: 1.4,
     textTransform: "uppercase",
+  },
+  themePill: {
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  themePillText: {
+    fontWeight: "800",
+  },
+  summaryRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderRadius: 22,
+    padding: 14,
+  },
+  summaryItem: {
+    alignItems: "center",
+    flex: 1,
+    gap: 2,
+  },
+  summaryValue: {
+    fontSize: 20,
+    fontWeight: "900",
+  },
+  summaryLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  descriptionCard: {
+    borderWidth: 1,
+    borderRadius: 22,
+    padding: 16,
+    gap: 8,
   },
   title: {
     fontSize: 28,
