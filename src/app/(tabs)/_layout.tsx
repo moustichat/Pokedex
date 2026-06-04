@@ -43,6 +43,13 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => <Ionicons name="heart-outline" color={color} size={size} />,
         }}
       />
+      <Tabs.Screen
+        name="compare"
+        options={{
+          title: "Comparer",
+          tabBarIcon: ({ color, size }) => <Ionicons name="swap-horizontal-outline" color={color} size={size} />,
+        }}
+      />
     </Tabs>
   );
 }

@@ -3,12 +3,15 @@ import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
+import Ionicons from "@expo/vector-icons/Ionicons";
 
 import { AppPage } from "@/components/app-page";
 import { EmptyState } from "@/components/empty-state";
 import { StatBar } from "@/components/stat-bar";
 import { TypeChip } from "@/components/type-chip";
+import { EvolutionChain } from "@/components/evolution/EvolutionChain";
 import { useFavorites } from "@/contexts/favorites-context";
+import { useCompare } from "@/contexts/compare-context";
 import { useTheme } from "@/contexts/theme-context";
 import { fetchPokemonById, fetchPokemonEvolutionChain } from "@/services/pokedex";
 import { PokemonDetail, PokemonEvolutionNode } from "@/types/pokemon";
@@ -30,12 +33,22 @@ export default function PokemonDetailScreen() {
   const id = Number(Array.isArray(params.id) ? params.id[0] : params.id);
   const { palette } = useTheme();
   const { toggleFavorite, isFavorite } = useFavorites();
+  const { addPokemon, pokemons } = useCompare();
   const router = useRouter();
 
   const [pokemon, setPokemon] = useState<PokemonDetail | null>(null);
   const [evolutionChain, setEvolutionChain] = useState<PokemonEvolutionNode | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  function addToCompare(p: PokemonDetail) {
+    try {
+      addPokemon(p);
+      router.push('/compare');
+    } catch {
+      // ignore
+    }
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -86,10 +99,17 @@ export default function PokemonDetailScreen() {
   }, [id]);
 
   const evolutionLine = useMemo(() => flattenEvolutionChain(evolutionChain), [evolutionChain]);
+  const isCompared = useMemo(() => {
+    if (!pokemon) {
+      return false;
+    }
+
+    return pokemons.some((item) => item.id === pokemon.id);
+  }, [pokemons, pokemon]);
 
   return (
     <AppPage>
-      <Stack.Screen options={{ title: pokemon ? pokemon.name : "Pokémon", animation: "slide_from_right" }} />
+      <Stack.Screen options={{ title: pokemon ? pokemon.name : "Pokémon", animation: "none" }} />
 
       {loading ? <EmptyState title="Chargement du détail" description="Récupération des données et de la chaîne d’évolution..." /> : null}
 
@@ -103,8 +123,36 @@ export default function PokemonDetailScreen() {
                 <Text style={[styles.backButtonText, { color: palette.text }]}>Retour</Text>
               </Pressable>
 
-              <Pressable onPress={() => toggleFavorite(pokemon.id)} style={[styles.favoriteButton, { backgroundColor: isFavorite(pokemon.id) ? palette.accent : palette.surfaceAlt }]}> 
-                <Text style={[styles.favoriteButtonText, { color: isFavorite(pokemon.id) ? "#FFF" : palette.text }]}>{isFavorite(pokemon.id) ? "♥ Favori" : "Ajouter"}</Text>
+              <Pressable
+                onPress={() => toggleFavorite(pokemon.id)}
+                accessibilityRole="button"
+                accessibilityLabel={isFavorite(pokemon.id) ? `Retirer ${pokemon.name} des favoris` : `Ajouter ${pokemon.name} aux favoris`}
+                style={({ pressed }) => [
+                  styles.favoriteButton,
+                  {
+                    backgroundColor: isFavorite(pokemon.id) ? "rgba(239, 68, 68, 0.12)" : palette.surfaceAlt,
+                    borderColor: isFavorite(pokemon.id) ? "#ef4444" : palette.border,
+                    opacity: pressed ? 0.85 : 1,
+                  },
+                ]}
+              >
+                <Ionicons name={isFavorite(pokemon.id) ? "heart" : "heart-outline"} size={17} color={isFavorite(pokemon.id) ? "#ef4444" : palette.muted} />
+              </Pressable>
+              <Pressable
+                onPress={() => addToCompare(pokemon)}
+                accessibilityRole="button"
+                accessibilityLabel={isCompared ? `${pokemon.name} déjà comparé` : `Comparer ${pokemon.name}`}
+                disabled={isCompared}
+                style={({ pressed }) => [
+                  styles.compareButton,
+                  {
+                    backgroundColor: isCompared ? "rgba(34,197,94,0.12)" : palette.surfaceAlt,
+                    borderColor: isCompared ? "#22c55e" : palette.border,
+                    opacity: pressed || isCompared ? 0.9 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.compareButtonText, { color: isCompared ? "#22c55e" : palette.text }]}>{isCompared ? "Comparé" : "Comparer"}</Text>
               </Pressable>
             </View>
 
@@ -137,6 +185,9 @@ export default function PokemonDetailScreen() {
                 </View>
               ))}
             </View>
+            <Pressable onPress={() => router.push(`/pokemon/${pokemon.id}/moves`)} style={[styles.movesButton, { borderColor: palette.border, backgroundColor: palette.surfaceAlt }]}> 
+              <Text style={[styles.movesButtonText, { color: palette.text }]}>Voir attaques</Text>
+            </Pressable>
           </Animated.View>
 
           <Animated.View entering={FadeInUp.delay(120).duration(260)} style={[styles.sectionCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -151,12 +202,8 @@ export default function PokemonDetailScreen() {
           <Animated.View entering={FadeInUp.delay(180).duration(260)} style={[styles.sectionCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>Chaîne d’évolution</Text>
             {evolutionLine.length > 0 ? (
-              <View style={styles.evolutionRow}>
-                {evolutionLine.map((node) => (
-                  <View key={node.name} style={[styles.evolutionCard, { backgroundColor: palette.surfaceAlt, borderColor: palette.border }]}>
-                    <Text style={[styles.evolutionName, { color: palette.text }]}>{node.name}</Text>
-                  </View>
-                ))}
+              <View>
+                <EvolutionChain nodes={evolutionLine} />
               </View>
             ) : (
               <Text style={[styles.helperText, { color: palette.muted }]}>Aucune donnée d’évolution disponible pour ce Pokémon.</Text>
@@ -205,12 +252,12 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   favoriteButton: {
+    borderWidth: 1,
     borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  favoriteButtonText: {
-    fontWeight: "900",
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   identifier: {
     fontSize: 13,
@@ -294,6 +341,24 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     textTransform: "capitalize",
   },
+  compareButton: {
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  compareButtonText: {
+    fontWeight: "900",
+  },
+  movesButton: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginTop: 10,
+    alignSelf: "flex-start",
+  },
+  movesButtonText: { fontWeight: "900" },
   helperText: {
     fontSize: 14,
     lineHeight: 21,

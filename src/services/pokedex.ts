@@ -75,6 +75,16 @@ async function fetchJson<T>(path: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+async function fetchJsonFromUrl<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error(`Requête API échouée (${response.status})`);
+  }
+
+  return response.json() as Promise<T>;
+}
+
 function normalizePokemonSummary(payload: { id: number; name: string; types?: string | string[] }): PokemonSummary {
   return {
     id: payload.id,
@@ -145,8 +155,25 @@ export async function fetchPokemonById(id: number): Promise<PokemonDetail> {
 }
 
 export async function fetchPokemonEvolutionChain(id: number): Promise<PokemonEvolutionNode | null> {
-  const response = await fetchJson<PokemonEvolutionResponse>(`/api/pokemons/${id}/evolution`);
-  return normalizeEvolutionNode(response.chain);
+  try {
+    const response = await fetchJson<PokemonEvolutionResponse>(`/api/pokemons/${id}/evolution`);
+    const normalized = normalizeEvolutionNode(response.chain);
+    if (normalized) {
+      return normalized;
+    }
+  } catch {
+    // Fallback direct vers PokeAPI si le backend local ne renvoie rien.
+  }
+
+  const species = await fetchJsonFromUrl<{ evolution_chain: { url: string } | null }>(`https://pokeapi.co/api/v2/pokemon-species/${id}`);
+  const chainUrl = species.evolution_chain?.url;
+
+  if (!chainUrl) {
+    return null;
+  }
+
+  const chain = await fetchJsonFromUrl<PokemonEvolutionResponse>(chainUrl);
+  return normalizeEvolutionNode(chain.chain);
 }
 
 export async function fetchPokemonTypes(): Promise<PokemonTypeSummary[]> {

@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { FavoritesProvider } from "@/contexts/favorites-context";
 import { ThemeProvider } from "@/contexts/theme-context";
+import { CompareProvider } from "@/contexts/compare-context";
 
 export default function RootLayout() {
   return (
@@ -12,8 +13,10 @@ export default function RootLayout() {
       <GestureHandlerRootView style={{ flex: 1 }}>
         <ThemeProvider>
           <FavoritesProvider>
-            <Stack screenOptions={{ headerShown: false }} />
-            <StatusBar style="auto" />
+            <CompareProvider>
+              <Stack screenOptions={{ headerShown: false }} />
+              <StatusBar style="auto" />
+            </CompareProvider>
           </FavoritesProvider>
         </ThemeProvider>
       </GestureHandlerRootView>

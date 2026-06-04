@@ -14,15 +14,19 @@ import { EmptyState } from "@/components/empty-state";
 import { PokemonCard } from "@/components/pokemon-card";
 import { TypeFilterBar } from "@/components/type-filter-bar";
 import { useFavorites } from "@/contexts/favorites-context";
+import { useCompare } from "@/contexts/compare-context";
 import { useTheme } from "@/contexts/theme-context";
 import { fetchPokemonList, fetchPokemonTypes } from "@/services/pokedex";
 import { PokemonSummary, PokemonTypeSummary } from "@/types/pokemon";
+import { useRouter } from "expo-router";
 
 const DEFAULT_LIMIT = 24;
 
 export default function PokédexHomeScreen() {
   const { palette, mode, setMode, resolvedScheme } = useTheme();
   const { favoriteIds } = useFavorites();
+  const { selectionMode, startSelection, stopSelection, pokemons: comparedPokemons } = useCompare();
+  const router = useRouter();
 
   const [queryInput, setQueryInput] = useState("");
   const [query, setQuery] = useState("");
@@ -137,6 +141,19 @@ export default function PokédexHomeScreen() {
     setSelectedTypes([]);
   };
 
+  const handleStartCompare = () => {
+    startSelection();
+  };
+
+  const handleValidateCompare = () => {
+    stopSelection();
+    router.push("/compare");
+  };
+
+  const handleCancelCompare = () => {
+    stopSelection();
+  };
+
   const emptyDescription = selectedTypes.length > 0
     ? "Essayez de retirer un type ou d'en sélectionner un autre."
     : "Essayez un autre nom, un autre numéro ou un autre type.";
@@ -181,6 +198,32 @@ export default function PokédexHomeScreen() {
                 <Text style={[styles.summaryValue, { color: palette.text }]}>{resolvedScheme === "dark" ? "Dark" : "Light"}</Text>
                 <Text style={[styles.summaryLabel, { color: palette.muted }]}>thème</Text>
               </View>
+            </View>
+
+            <View style={[styles.compareBanner, { backgroundColor: selectionMode ? "rgba(59,130,246,0.12)" : palette.surface, borderColor: selectionMode ? palette.accent : palette.border }]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.compareBannerTitle, { color: palette.text }]}>{selectionMode ? "Mode comparaison activé" : "Comparer des Pokémon"}</Text>
+                <Text style={[styles.compareBannerText, { color: palette.muted }]}>
+                  {selectionMode
+                    ? `${comparedPokemons.length} Pokémon sélectionné${comparedPokemons.length > 1 ? "s" : ""}. Touchez des cartes pour les ajouter.`
+                    : "Activez le mode sélection pour ajouter des Pokémon au comparateur."}
+                </Text>
+              </View>
+
+              {selectionMode ? (
+                <View style={styles.compareActions}>
+                  <Pressable onPress={handleCancelCompare} style={({ pressed }) => [styles.compareButton, { backgroundColor: palette.surfaceAlt, borderColor: palette.border, opacity: pressed ? 0.85 : 1 }]}>
+                    <Text style={[styles.compareButtonText, { color: palette.text }]}>Annuler</Text>
+                  </Pressable>
+                  <Pressable onPress={handleValidateCompare} style={({ pressed }) => [styles.compareButton, { backgroundColor: palette.accent, borderColor: palette.accent, opacity: pressed ? 0.85 : 1 }]}>
+                    <Text style={[styles.compareButtonText, { color: "#FFF" }]}>Valider</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable onPress={handleStartCompare} style={({ pressed }) => [styles.compareButton, { backgroundColor: palette.accent, borderColor: palette.accent, opacity: pressed ? 0.85 : 1 }]}>
+                  <Text style={[styles.compareButtonText, { color: "#FFF" }]}>Comparer</Text>
+                </Pressable>
+              )}
             </View>
 
             <View style={[styles.searchBox, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -243,6 +286,35 @@ const styles = StyleSheet.create({
     marginTop: 8,
     fontSize: 15,
     lineHeight: 22,
+  },
+  compareBanner: {
+    borderWidth: 1,
+    borderRadius: 22,
+    padding: 14,
+    gap: 12,
+  },
+  compareBannerTitle: {
+    fontSize: 18,
+    fontWeight: "900",
+  },
+  compareBannerText: {
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  compareActions: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  compareButton: {
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  compareButtonText: {
+    fontWeight: "900",
   },
   themeButton: {
     borderRadius: 16,
